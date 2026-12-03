@@ -40,7 +40,7 @@ jobs:
 
           **Install:** download \`aa-plus-$VER.zip\` below and unzip it. Then open \`chrome://extensions\`, turn on Developer mode, click **Load unpacked** and pick the unzipped folder.
 
-          Chrome Web Store: item \`fhbfiaogiefochmlpcchdepheecbanip\`, in review.
+          Chrome Web Store: https://chromewebstore.google.com/detail/aa-plus/fhbfiaogiefochmlpcchdepheecbanip (can lag this release while in review).
 
           Changes: https://github.com/${GITHUB_REPOSITORY}/commits/${TAG}
           NOTES

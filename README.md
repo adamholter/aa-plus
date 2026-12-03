@@ -1,6 +1,6 @@
 # AA Plus
 
-A Chrome and Firefox extension that puts [Priors](https://mypriors.com) controls on artificialanalysis.ai, inline and in AA's own look. Chrome Web Store item `fhbfiaogiefochmlpcchdepheecbanip` (submitted for review 2026-11-11; until it is approved, load it unpacked).
+A Chrome and Firefox extension that puts [Priors](https://mypriors.com) controls on artificialanalysis.ai, inline and in AA's own look. [Install it from the Chrome Web Store](https://chromewebstore.google.com/detail/aa-plus/fhbfiaogiefochmlpcchdepheecbanip).
 
 Unofficial. Not made by or affiliated with Artificial Analysis; their name, look and logo belong to them.
 
@@ -22,6 +22,10 @@ Unofficial. Not made by or affiliated with Artificial Analysis; their name, look
 - **Toolbar popup** with the same settings (plus the switch for the added chart). The page and the popup stay in step.
 
 ## Install
+
+In Chrome, add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/aa-plus/fhbfiaogiefochmlpcchdepheecbanip); it updates itself.
+
+To run the newest build before the store has it:
 
 1. Download [aa-plus.zip](https://github.com/adamholter/aa-plus/releases/latest/download/aa-plus.zip) from the [latest release](https://github.com/adamholter/aa-plus/releases/latest) and unzip it, or clone this repo. Every push to main updates the release.
 2. Open `chrome://extensions`, turn on Developer mode.
