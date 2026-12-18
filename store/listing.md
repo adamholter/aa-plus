@@ -21,9 +21,9 @@ Unofficial: not made by or affiliated with Artificial Analysis.
 
 - Subscription pricing: AA's cost charts priced at what a subscriber to each lab's plan effectively pays (each model at its plan's share of API price), switchable back to API prices on any chart.
 - Effort picks: show models at their highest effort, AA's API default, or any set of None, Low, Medium, High, XHigh and Max.
-- Plan per lab: choose which plan each lab's models are priced on.
+- Plans: put every lab on its $20, $100 or $200 plan in one click, or pick each lab's plan from a list that shows each plan's API value per dollar.
 - New charts: Plan Price vs. API Price, and a strengths radar across the evaluations in the Intelligence Index, with what each evaluation measures.
-- Advanced settings, out of the way until opened: cost and time from other sources (such as real-use data), and filters by release date, lab, open or closed weights and plan availability.
+- One Settings panel, out of the way until opened: cost and time from other sources (such as real-use data), and filters by release date, lab, open or closed weights and plan availability.
 - Report a bug or request a feature from inside the extension.
 - Dark mode, which AA does not have.
 - Nothing reloads: AA's own charts redraw in place, including the Pareto line.
