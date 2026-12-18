@@ -119,20 +119,22 @@
     const swr = swrOf(prov.fiber);
     if (!swr) return;
     const first = prov.all[0]?.id;
-    for (const key of swr.cache.keys()) {
-      const data = swr.cache.get(key)?.data;
-      if (!data || typeof data !== "object") continue;
+    const copies = () => prov.all.map((row) => {
+      const copy = { ...row };
+      if (API.has(row)) API.set(copy, API.get(row));
+      if (FACTOR.has(row)) FACTOR.set(copy, FACTOR.get(row));
+      return copy;
+    });
+    const entries = [...swr.cache.keys()].map((key) => [key, swr.cache.get(key)?.data]).filter(([, data]) => data && typeof data === "object");
+    // The list itself first: other SWR data can hold some of the same models (the site's navigation does), so a loose match must not win.
+    for (const [key, data] of entries) {
+      // An evaluation's page (since AA's December 2026 build) keeps the endpoint's answer itself as the full list. SWR
+      // compares data by value, and the rows already hold the new figures, so the copies carry the counter themselves.
+      if (data === prov.all) { const n = ++refreshes; swr.mutate(key, copies().map((row) => Object.assign(row, { __aaplus: n })), { revalidate: false }); return; }
       const field = Object.keys(data).find((k) => data[k] === prov.all);
-      if (field) {
-        const rows = prov.all.map((row) => {
-          const copy = { ...row };
-          if (API.has(row)) API.set(copy, API.get(row));
-          if (FACTOR.has(row)) FACTOR.set(copy, FACTOR.get(row));
-          return copy;
-        });
-        swr.mutate(key, { ...data, [field]: rows, __aaplus: ++refreshes }, { revalidate: false });
-        return;
-      }
+      if (field) { swr.mutate(key, { ...data, [field]: copies(), __aaplus: ++refreshes }, { revalidate: false }); return; }
+    }
+    for (const [key, data] of entries) {
       // An evaluation's page builds its rows from this data (their costs are worked out on the way), so new data would
       // only bring back AA's prices. Instead every list in the store's memo cache that holds a repriced row is swapped
       // for a copy, which makes everything that depends on it recompute from the repriced rows, and SWR is handed the

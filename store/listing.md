@@ -1,6 +1,8 @@
 # Chrome Web Store listing
 
-Upload: `node store/package.mjs` → `store/dist/aa-plus-<version>.zip`. Images: `node store/assets.mjs` → `store/assets/`.
+Upload: `node store/package.mjs` → `store/dist/aa-plus-<version>.zip`, then `node store/publish.mjs` uploads it and submits it for review (`--status` shows what is live and in review). Images: `node store/assets.mjs` → `store/assets/`.
+
+`publish.mjs` uses the Chrome Web Store API with an OAuth client in Google Cloud project `aa-plus-store-626846`, kept in the keychain entry `aa-plus-cws-client`. Its refresh token lasts 7 days (the consent screen is in testing). To renew it, run `node store/auth.mjs url`, open that URL in a browser signed in to the owning account, approve, and pass the `code` from the address it lands on to `node store/auth.mjs exchange <code>`. The description below is edited in the developer console; the API only takes packages.
 
 ## Store listing
 

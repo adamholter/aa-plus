@@ -442,11 +442,13 @@ try {
     const boxes = pick.locator("[data-aaplus-radar-pick]");
     const total = await boxes.count();
     assert.ok(total > 4, `the picker lists the selected models (${total})`);
-    const firstOn = pick.locator("[data-aaplus-radar-pick]:checked").first(), firstName = (await firstOn.locator("xpath=..").innerText()).split("\n")[0].trim();
+    // By model id: the list redraws on every tick, and a locator by checked state would move to the next box if Playwright retried.
+    const byId = async (loc) => pick.locator(`[data-aaplus-radar-pick="${await loc.getAttribute("data-aaplus-radar-pick")}"]`);
+    const firstOn = await byId(pick.locator("[data-aaplus-radar-pick]:checked").first()), firstName = (await firstOn.locator("xpath=..").innerText()).split("\n")[0].trim();
     await firstOn.uncheck();
     assert.equal(await until(shapes, (n) => n === 3), 3, "unticking a model takes it off");
     assert.ok(!(await legend()).some((l) => l.startsWith(firstName)), "and out of the legend");
-    const off = pick.locator("[data-aaplus-radar-pick]:not(:checked)").nth(3);
+    const off = await byId(pick.locator("[data-aaplus-radar-pick]:not(:checked)").nth(3));
     const offName = (await off.locator("xpath=..").innerText()).split("\n")[0].trim();
     await off.check();
     assert.equal(await until(shapes, (n) => n === 4), 4, "ticking another adds it");
@@ -468,7 +470,7 @@ try {
     await page.waitForTimeout(2500);
     // It follows AA's own selection: picks first, then a model deselected on the page leaves the radar and comes back with it.
     await summary.click();
-    await pick.locator("[data-aaplus-radar-pick]:checked").first().uncheck();
+    await (await byId(pick.locator("[data-aaplus-radar-pick]:checked").first())).uncheck();
     await page.waitForTimeout(700);
     await page.mouse.click(5, 500);
     const drawn = (await legend())[0].split("\n")[0].trim();
