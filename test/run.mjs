@@ -45,6 +45,16 @@ try {
   page.on("load", () => loads++);
   const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `${name}.png`) }); };
   const head = page.locator('[data-aaplus-bar][data-at="head"]'), scopeBar = page.locator('[data-aaplus-bar][data-at="scope"]');
+  // A row's own controls, not the copies inside its Settings panel (the Plans tab has a pricing switch too, Display a theme switch).
+  const H = (sel) => head.locator(`${sel}:not(.aap-pop *)`), SB = (sel) => scopeBar.locator(`${sel}:not(.aap-pop *)`);
+  /** Opens the row's Settings panel on one of its tabs. */
+  const settingsTab = async (bar, tab) => {
+    const panel = bar.locator('details[data-pop="settings"]');
+    if (!(await panel.evaluate((d) => d.open))) await panel.locator("summary").click();
+    await panel.locator(`[data-aaplus-tab="${tab}"]`).click();
+    await page.waitForTimeout(300);
+    return panel;
+  };
   /** A headline card as AA Plus draws it: its bars left to right, each with the model's label and the value shown. */
   const card = (title) => page.evaluate((t) => {
     const c = [...document.querySelectorAll("h3")].find((h) => h.textContent.trim().startsWith(t) && !h.closest("[data-aaplus-scope]"))?.closest(".rounded-lg");
@@ -74,8 +84,10 @@ try {
   await check("the controls sit inline where AA's effort switch was, and the cost card opens on subscription pricing", async () => {
     assert.equal(await page.locator('[role="group"][aria-label="Effort level"]').isVisible(), false, "AA's own Max | API Default switch is replaced");
     const text = (await head.innerText()).replace(/\s+/g, " ");
-    for (const word of ["AA Plus", "Pricing", "API", "Subscription", "Effort", "Highest", "API default", "High", "Max", "Plans"]) assert.ok(text.includes(word), `the row has "${word}": ${text}`);
-    assert.deepEqual(await head.locator('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Highest"]);
+    for (const word of ["AA Plus", "Pricing", "API", "Subscription", "Effort", "Highest", "API default", "High", "Max"]) assert.ok(text.includes(word), `the row has "${word}": ${text}`);
+    // Where the row is short of room the word Settings goes before the labels, and the icon keeps its name.
+    assert.equal(await head.locator('details[data-pop="settings"] > summary').getAttribute("aria-label"), "Settings");
+    assert.deepEqual(await H('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Highest"]);
     plan = await card("Cost per Task");
     assert.ok(plan.length >= 8, `the cost card is drawn (${plan.length} bars)`);
     assert.deepEqual(dollars(plan), [...dollars(plan)].sort((a, b) => a - b), "cheapest first");
@@ -84,7 +96,7 @@ try {
   });
 
   await check("switching to API updates the cards in place, with the bars moving through the values between", async () => {
-    await head.locator('[data-aaplus-pricing="api"]').click();
+    await H('[data-aaplus-pricing="api"]').click();
     await page.waitForTimeout(200);
     const mid = await card("Cost per Task");
     await page.waitForTimeout(900);
@@ -100,18 +112,18 @@ try {
 
   await check("an effort pick changes which configuration each headline model shows", async () => {
     const before = await card("Intelligence");
-    await head.locator('[data-aaplus-effort="high"]').click();
+    await H('[data-aaplus-effort="high"]').click();
     await page.waitForTimeout(1100);
     const high = await card("Intelligence");
     assert.ok(high.length >= 5, `bars at high effort: ${high.map((b) => b.name).join(", ")}`);
     for (const b of high) assert.ok(!/\((max|xhigh|medium|low)\)/.test(b.name), `${b.name} is not another effort`);
     assert.ok(high.some((b) => /\(high\)/.test(b.name)) && before.some((b) => /\(max\)/.test(b.name)), "labels name the effort shown");
-    assert.deepEqual(await head.locator('[aria-pressed="true"]').allInnerTexts(), ["API", "High"]);
-    await head.locator('[data-aaplus-effort="default"]').click();
+    assert.deepEqual(await H('[aria-pressed="true"]').allInnerTexts(), ["API", "High"]);
+    await H('[data-aaplus-effort="default"]').click();
     await page.waitForTimeout(1100);
     const marked = await card("Intelligence");
     assert.notDeepEqual(marked.map((b) => b.name), before.map((b) => b.name), "API default differs from highest");
-    await head.locator('[data-aaplus-effort="highest"]').click();
+    await H('[data-aaplus-effort="highest"]').click();
     await page.waitForTimeout(1100);
     assert.deepEqual((await card("Intelligence")).map((b) => b.name), before.map((b) => b.name), "Highest restores AA's own set");
   });
@@ -125,7 +137,7 @@ try {
     });
     const seen = [];
     for (const pricing of ["plan", "api"]) {
-      await head.locator(`[data-aaplus-pricing="${pricing}"]`).click();
+      await H(`[data-aaplus-pricing="${pricing}"]`).click();
       for (const width of [1440, 1280, 1024]) {
         await page.setViewportSize({ width, height: 1000 });
         await page.waitForTimeout(700);
@@ -138,14 +150,14 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.waitForTimeout(700);
     const at = await head.boundingBox();
-    await head.locator('[data-aaplus-pricing="plan"]').click();
+    await H('[data-aaplus-pricing="plan"]').click();
     await page.waitForTimeout(700);
     assert.deepEqual(await head.boundingBox(), at, "the row keeps its place when the pricing changes");
-    await head.locator('[data-aaplus-effort="medium"]').click();
+    await H('[data-aaplus-effort="medium"]').click();
     await page.waitForTimeout(900);
-    assert.deepEqual(await head.locator('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Medium"], `an effort pick under Subscription pricing (${seen.join(" ")})`);
-    await head.locator('[data-aaplus-effort="highest"]').click();
-    await head.locator('[data-aaplus-pricing="api"]').click();
+    assert.deepEqual(await H('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Medium"], `an effort pick under Subscription pricing (${seen.join(" ")})`);
+    await H('[data-aaplus-effort="highest"]').click();
+    await H('[data-aaplus-pricing="api"]').click();
     await page.waitForTimeout(900);
   });
 
@@ -162,7 +174,7 @@ try {
     for (const [title, figures] of Object.entries(planCharts)) console.log(`     ${title}: plan [${figures.slice(0, 60)}] api [${(apiCharts[title] ?? "").slice(0, 60)}]`);
     assert.deepEqual(same, [], "charts carrying the switch whose figures did not change");
     assert.equal(loads, 1, "still the same page load");
-    assert.deepEqual(await head.locator('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Highest"], "every copy of the control agrees");
+    assert.deepEqual(await H('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Highest"], "every copy of the control agrees");
   });
 
   await check("on a wide window the controls stand in AA's section column beside the charts, and return above them when it is narrow or short", async () => {
@@ -188,15 +200,15 @@ try {
   await check("the row above AA's charts picks efforts for them, and Highest puts the selection back", async () => {
     await scopeBar.scrollIntoViewIfNeeded();
     const before = await models();
-    await scopeBar.locator('[data-aaplus-effort="medium"]').click();
+    await SB('[data-aaplus-effort="medium"]').click();
     await page.waitForTimeout(2500);
     const medium = await models();
     assert.notEqual(medium, before, `the selection changed (${before} -> ${medium})`);
-    await scopeBar.locator('[data-aaplus-effort="max"]').click();
+    await SB('[data-aaplus-effort="max"]').click();
     await page.waitForTimeout(2500);
     assert.ok(await models() > medium, "a second effort adds configurations");
-    assert.deepEqual(await scopeBar.locator('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Medium", "Max"]);
-    await scopeBar.locator('[data-aaplus-effort="highest"]').click();
+    assert.deepEqual(await SB('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Medium", "Max"]);
+    await SB('[data-aaplus-effort="highest"]').click();
     await page.waitForTimeout(2500);
     assert.equal(await models(), before, "back to AA's own selection");
     await shot("scope-bar");
@@ -210,23 +222,96 @@ try {
     const shares = () => chart.locator('svg text[text-anchor="middle"]').allTextContents();
     const sharesBefore = await shares();
     assert.ok(sharesBefore.length >= 4 && sharesBefore.every((t) => /^\d+(\.\d)?%$/.test(t)), `every bar carries its share: ${sharesBefore.join(" ")}`);
-    await head.locator('details[data-pop="plans"] summary').click();
-    const select = head.locator('select[data-aaplus-lab="anthropic"]');
-    assert.ok((await select.locator("option").count()) >= 3, "Anthropic's plans are listed");
+    // Settings opens on Plans: one row per lab with the plan it is on and its API value per dollar.
+    const panel = await settingsTab(head, "plans");
+    const row = panel.locator('[data-aaplus-open-lab="anthropic"]');
+    assert.match(await row.innerText(), /\d+(\.\d)?x$/, "the lab's row ends in its value per dollar");
+    await row.click();
+    const plans = panel.locator('[data-aaplus-plan-lab="anthropic"]:not([data-aaplus-plan=""])');
+    await plans.first().waitFor();
+    assert.ok(await plans.count() >= 3, "opening the row lists the lab's plans");
+    const values = (await plans.allInnerTexts()).map((t) => Number(t.match(/([\d.]+)x\s*$/)?.[1] ?? 0));
+    assert.deepEqual(values, [...values].sort((a, b) => b - a), `biggest value first: ${values.join(" ")}`);
     // Not every plan a lab lists sells the models on the card (Priors lists resellers too): the first one that does.
-    let changed = false;
-    for (let i = 1, n = await select.locator("option").count(); i < n && !changed; i++) {
-      await select.selectOption({ index: i });
+    let changed = false, picked;
+    for (let i = 0, n = await plans.count(); i < n && !changed; i++) {
+      if (await plans.nth(i).evaluate((b) => b.classList.contains("is-on"))) continue;
+      picked = await plans.nth(i).getAttribute("data-aaplus-plan");
+      await plans.nth(i).click();
       await page.waitForTimeout(1200);
       changed = JSON.stringify(dollars(await card("Cost per Task"))) !== JSON.stringify(dollars(before));
     }
     assert.ok(changed, "the cost card changed for one of the lab's plans");
     assert.notDeepEqual(await shares(), sharesBefore, "the added chart changed");
-    assert.ok(await select.isVisible(), "the plan list stays open while the page redraws");
-    await select.selectOption({ index: 0 });
+    assert.ok(await panel.locator(`[data-aaplus-plan="${picked}"].is-on`).isVisible(), "the plan list stays open while the page redraws, on the pick");
+    assert.match(await row.innerText(), new RegExp(picked.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the row says the plan it is on now");
+    await panel.locator(`[data-aaplus-plan="${picked}"]`).click();
+    await page.waitForTimeout(1200);
+    assert.deepEqual(dollars(await card("Cost per Task")), dollars(before), "clicking the pick again puts the default back");
     await page.mouse.click(300, 300);
-    assert.equal(await select.isVisible(), false, "a click elsewhere closes it");
+    assert.equal(await panel.evaluate((d) => d.open), false, "a click elsewhere closes it");
     if (shots) { await chart.scrollIntoViewIfNeeded(); await chart.screenshot({ path: path.join(shots, "added-chart.png") }); }
+  });
+
+  await check("a plan budget puts every lab on Priors' pick for it in one step, and Reset goes back", async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const before = await card("Cost per Task");
+    const panel = await settingsTab(head, "plans");
+    const tiers = panel.locator("[data-aaplus-tier]:not(.aap-link)");
+    assert.deepEqual(await tiers.allInnerTexts(), ["Default", "$20", "$100", "$200"]);
+    const stored = () => worker.evaluate(() => chrome.storage.local.get(["settings", "cache"]).then((g) => ({ plans: g.settings?.plans ?? {}, labs: g.cache?.data?.labs ?? [] })));
+    await panel.locator('[data-aaplus-tier="20"]').click();
+    await page.waitForTimeout(1500);
+    const at20 = await stored(), want = Object.fromEntries(at20.labs.filter((l) => l.tiers?.[20]).map((l) => [l.id, l.tiers[20]]));
+    assert.ok(Object.keys(want).length >= 5, `Priors names a $20 plan for most labs (${Object.keys(want).join(", ")})`);
+    assert.deepEqual(at20.plans, want, "every lab is on its $20 plan");
+    assert.deepEqual(await panel.locator('[data-aaplus-tier][aria-pressed="true"]').allInnerTexts(), ["$20"]);
+    assert.notDeepEqual(dollars(await card("Cost per Task")), dollars(before), "the cost card follows the budget");
+    assert.match(await panel.innerText(), /up to \$20\/mo/);
+    // A pick by hand on top of a budget is no budget any more: none of the four is pressed, and Reset clears every pick.
+    await panel.locator('[data-aaplus-open-lab="openai"]').click();
+    await panel.locator('[data-aaplus-plan-lab="openai"]:not(.is-on):not([data-aaplus-plan=""])').first().click();
+    await page.waitForTimeout(800);
+    assert.deepEqual(await panel.locator('[data-aaplus-tier][aria-pressed="true"]').allInnerTexts(), [], "a hand pick leaves the budgets");
+    await panel.locator(".aap-link[data-aaplus-tier]").click();
+    await page.waitForTimeout(1500);
+    assert.deepEqual((await stored()).plans, {}, "Reset clears the picks");
+    assert.deepEqual(await panel.locator('[data-aaplus-tier][aria-pressed="true"]').allInnerTexts(), ["Default"]);
+    assert.deepEqual(dollars(await card("Cost per Task")), dollars(before), "and the card is back where it was");
+    await page.mouse.click(300, 300);
+  });
+
+  await check("under API pricing the Plans tab stays, dimmed, with a way back to subscription pricing", async () => {
+    await H('[data-aaplus-pricing="api"]').click();
+    await page.waitForTimeout(800);
+    const panel = await settingsTab(head, "plans");
+    assert.ok(await panel.locator(".aap-rows.is-off").isVisible(), "the rows are dimmed");
+    const back = panel.locator('.aap-link[data-aaplus-pricing="plan"]');
+    assert.equal(await back.innerText(), "Use subscription");
+    await back.click();
+    await page.waitForTimeout(800);
+    assert.deepEqual(await H('[aria-pressed="true"]').allInnerTexts(), ["Subscription", "Highest"]);
+    await page.mouse.click(300, 300);
+  });
+
+  await check("Models filters lab by lab with logo chips, and the Settings badge counts what is set", async () => {
+    const panel = await settingsTab(head, "models");
+    const chips = panel.locator("[data-aaplus-chip-lab]");
+    assert.ok(await chips.count() >= 5, "a chip per lab on the page");
+    assert.ok(await chips.locator("img").count() >= 3, "with the labs' logos");
+    const before = await card("Intelligence"), chip = chips.first(), lab = await chip.innerText();
+    await chip.click();
+    await page.waitForTimeout(2000);
+    assert.equal(await panel.locator(`[data-aaplus-chip-lab="${await chip.getAttribute("data-aaplus-chip-lab")}"]`).getAttribute("aria-pressed"), "false");
+    assert.notDeepEqual((await card("Intelligence")).map((b) => b.name), before.map((b) => b.name), `turning ${lab} off changes the card`);
+    assert.equal(await panel.locator(".aap-count").innerText(), "1", "the badge counts one filter");
+    await panel.locator('[data-aaplus-tab="plans"]').click();
+    assert.equal(await panel.locator(".aap-count").innerText(), "1", "plan picks are not counted as filters");
+    await panel.locator("[data-aaplus-reset]").click();
+    await page.waitForTimeout(2000);
+    assert.equal(await panel.locator(".aap-count").count(), 0, "Reset filters clears it");
+    assert.deepEqual((await card("Intelligence")).map((b) => b.name), before.map((b) => b.name), "and the card is back");
+    await page.mouse.click(300, 300);
   });
 
   await check("with something typed in AA's model picker, Select all selects what the search shows; with nothing typed it selects every model", async () => {
@@ -284,16 +369,16 @@ try {
       });
     };
     const onPoints = ({ line, items }) => line.filter(([x, y]) => !items.some(([ix, iy]) => Math.abs(ix - x) < 0.5 && Math.abs(iy - y) < 0.5));
-    await scopeBar.locator('[data-aaplus-pricing="plan"]').click();
+    await SB('[data-aaplus-pricing="plan"]').click();
     const plan = await frontier();
     assert.ok(plan.line?.length >= 5 && plan.items?.length >= 10, "the chart's line and points were read");
     assert.deepEqual(onPoints(plan), [], "vertices of the line that are not on a drawn point, at plan prices");
-    await scopeBar.locator('[data-aaplus-pricing="api"]').click();
+    await SB('[data-aaplus-pricing="api"]').click();
     const api = await frontier();
     assert.deepEqual(onPoints(api), [], "vertices of the line that are not on a drawn point, at API prices");
     assert.ok(plan.ticks.length >= 3, "the cost axis was read");
     assert.notDeepEqual(api.ticks, plan.ticks, "the cost axis moved with the prices");
-    await scopeBar.locator('[data-aaplus-pricing="plan"]').click();
+    await SB('[data-aaplus-pricing="plan"]').click();
     await page.waitForTimeout(1500);
     await shot("scatter-plan");
   });
@@ -322,14 +407,14 @@ try {
     const others = page.getByRole("switch", { name: "Isolate Pareto Line" });
     assert.ok(await others.count() > 1, "more than one chart has a control");
     assert.equal(await others.nth(1).isChecked(), false, "another chart remains off");
-    await scopeBar.locator('[data-aaplus-pricing="api"]').click();
+    await SB('[data-aaplus-pricing="api"]').click();
     await page.waitForTimeout(1800);
     assert.equal(await box.getAttribute("data-aap-pareto-active"), "", "still active after repricing");
     assert.ok(await box.locator(".recharts-scatter-symbol[data-aap-pareto-hidden]").count() > 0, "mask updated");
     await toggle.uncheck();
     assert.equal(await box.locator("[data-aap-pareto-hidden]").count(), 0, "all marks restored");
     assert.equal(await models(), countBefore, "selection still unchanged");
-    await scopeBar.locator('[data-aaplus-pricing="plan"]').click();
+    await SB('[data-aaplus-pricing="plan"]').click();
   });
 
   await check("the strengths radar sits in the Benchmarks section and says what each evaluation measures", async () => {
@@ -376,10 +461,10 @@ try {
     assert.equal(await until(shapes, (n) => n === 4), 4, "Top 4 goes back to following the top models");
     await page.mouse.click(5, 500);
     const before = await legend();
-    await scopeBar.locator('[data-aaplus-effort="high"]').click();
+    await SB('[data-aaplus-effort="high"]').click();
     await page.waitForTimeout(3000);
     assert.notDeepEqual(await legend(), before, "the radar follows the effort picked for AA's charts");
-    await scopeBar.locator('[data-aaplus-effort="highest"]').click();
+    await SB('[data-aaplus-effort="highest"]').click();
     await page.waitForTimeout(2500);
     // It follows AA's own selection: picks first, then a model deselected on the page leaves the radar and comes back with it.
     await summary.click();
@@ -418,7 +503,7 @@ try {
     await page.evaluate(() => window.scrollTo(0, 0));
     const look = () => page.evaluate(() => ({ theme: document.documentElement.getAttribute("data-aaplus-theme"), page: getComputedStyle(document.documentElement).filter, photo: (() => { const img = [...document.querySelectorAll("img")].find((i) => !/logos|\.svg/.test(i.getAttribute("src") ?? "")); return img ? getComputedStyle(img).filter : null; })(), logo: (() => { const img = document.querySelector('img[src*="logos"]'); return img ? getComputedStyle(img).filter : "none"; })() }));
     assert.equal((await look()).theme, null, "light to begin with (the test browser's system setting is light)");
-    await head.locator("[data-aaplus-theme]").click();
+    await H("[data-aaplus-theme]").click();
     await page.waitForTimeout(600);
     const dark = await look();
     assert.equal(dark.theme, "dark");
@@ -432,7 +517,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-aaplus-theme")), "dark", "set as soon as the next page starts");
     await head.waitFor({ timeout: 45000 });
     await page.waitForTimeout(2000);
-    await head.locator("[data-aaplus-theme]").click();
+    await H("[data-aaplus-theme]").click();
     await page.waitForTimeout(400);
     assert.equal((await look()).theme, null, "and off again");
     loads = 1;
@@ -465,13 +550,17 @@ try {
     await pop.goto(`chrome-extension://${id}/popup.html`);
     await pop.locator('button[data-pricing][aria-pressed="true"]').waitFor();
     assert.deepEqual(await pop.locator('#pricing [aria-pressed="true"]').allInnerTexts(), ["Subscription"]);
+    assert.deepEqual(await pop.locator("#tiers button").allInnerTexts(), ["Default", "$20", "$100", "$200"], "the same plan budgets");
+    await pop.locator("#plans-title").click();
+    assert.ok(await pop.locator("#labs .lab-row").count() >= 5, "and the same lab rows");
+    assert.match(await pop.locator("#labs .lab-row").first().innerText(), /\d+(\.\d)?x$/, "each with its value per dollar");
     if (shots) await pop.screenshot({ path: path.join(shots, "popup.png") });
     await pop.locator('button[data-pricing="api"]').click();
     await pop.locator('button[data-effort="high"]').click();
     await pop.close();
     await page.bringToFront();
     await page.waitForTimeout(1500);
-    assert.deepEqual(await head.locator('[aria-pressed="true"]').allInnerTexts(), ["API", "High"]);
+    assert.deepEqual(await H('[aria-pressed="true"]').allInnerTexts(), ["API", "High"]);
     assert.ok((await card("Intelligence")).some((b) => /\(high\)/.test(b.name)));
     assert.equal(loads, 1, "still no reload");
   });
@@ -488,7 +577,7 @@ try {
     assert.equal((await star()).visits, 2, "the visit is counted");
     assert.equal(await page.locator(".aap-toast").count(), 0, "no ask before an AA Plus control is used");
     await head.scrollIntoViewIfNeeded();
-    await head.locator('[data-aaplus-pricing="api"]').click();
+    await H('[data-aaplus-pricing="api"]').click();
     const toast = page.locator(".aap-toast");
     await toast.waitFor({ timeout: 5000 });
     assert.equal(await toast.locator("a").getAttribute("href"), "https://github.com/adamholter/aa-plus");
@@ -500,7 +589,7 @@ try {
     await worker.evaluate(() => chrome.storage.local.get("star").then(({ star }) => chrome.storage.local.set({ star: { ...star, last: Date.now() - 2 * 60 * 60 * 1000 } })));
     await page.reload({ waitUntil: "domcontentloaded" });
     await head.waitFor({ timeout: 45000 });
-    await head.locator('[data-aaplus-pricing="plan"]').click();
+    await H('[data-aaplus-pricing="plan"]').click();
     await page.waitForTimeout(2500);
     assert.equal(await page.locator(".aap-toast").count(), 0, "never shown again");
   });
@@ -510,16 +599,16 @@ try {
     await page.goto("https://artificialanalysis.ai/evaluations/terminalbench-4-0", { waitUntil: "domcontentloaded", timeout: 60000 });
     await scopeBar.waitFor({ timeout: 45000 });
     await page.waitForTimeout(2500);
-    await scopeBar.locator('[data-aaplus-pricing="plan"]').click();
+    await SB('[data-aaplus-pricing="plan"]').click();
     await page.waitForTimeout(1500);
     const planCharts = await switched();
-    await scopeBar.locator('[data-aaplus-pricing="api"]').click();
+    await SB('[data-aaplus-pricing="api"]').click();
     await page.waitForTimeout(2500);
     const apiCharts = await switched();
     for (const [title, figures] of Object.entries(planCharts)) console.log(`     ${title}: plan [${figures.slice(0, 50)}] api [${(apiCharts[title] ?? "").slice(0, 50)}]`);
     assert.ok(Object.keys(planCharts).length >= 2, "cost charts on the evaluation's page carry the switch");
     assert.deepEqual(Object.entries(planCharts).filter(([title, figures]) => !figures || figures === apiCharts[title]).map(([title]) => title), [], "charts carrying the switch whose figures did not change");
-    await scopeBar.locator('[data-aaplus-pricing="plan"]').click();
+    await SB('[data-aaplus-pricing="plan"]').click();
     await page.waitForTimeout(1000);
     await shot("evaluation-plan");
   });
@@ -530,18 +619,18 @@ try {
     await page.waitForTimeout(3000);
     const high = await card("Intelligence");
     assert.ok(high.length >= 5 && high.some((b) => /\(high\)/.test(b.name)), `the settings carried over: ${high.map((b) => b.name).join(", ")}`);
-    await head.locator('[data-aaplus-effort="highest"]').click();
-    await head.locator('[data-aaplus-pricing="plan"]').click();
+    await H('[data-aaplus-effort="highest"]').click();
+    await H('[data-aaplus-pricing="plan"]').click();
     await page.waitForTimeout(1500);
     assert.ok(Math.max(...dollars(await card("Cost per Task"))) < 10, "plan costs on the models page");
     const planCharts = await switched();
-    await head.locator('[data-aaplus-pricing="api"]').click();
+    await H('[data-aaplus-pricing="api"]').click();
     await page.waitForTimeout(2500);
     const apiCharts = await switched();
     for (const [title, figures] of Object.entries(planCharts)) console.log(`     ${title}: plan [${figures.slice(0, 50)}] api [${(apiCharts[title] ?? "").slice(0, 50)}]`);
     assert.ok(Object.keys(planCharts).length >= 1, "cost charts on /models carry the switch");
     assert.deepEqual(Object.entries(planCharts).filter(([title, figures]) => !figures || figures === apiCharts[title]).map(([title]) => title), [], "charts on /models carrying the switch whose figures did not change");
-    await head.locator('[data-aaplus-pricing="plan"]').click();
+    await H('[data-aaplus-pricing="plan"]').click();
     await page.evaluate(() => window.scrollTo(0, 600));
     await shot("models-plan");
     assert.deepEqual(errors.filter((e) => /aaplus|AA Plus|chrome-extension/i.test(e)), []);

@@ -311,8 +311,8 @@
     if (prov && prov.all !== labsOfAll) {
       labsOfAll = prov.all;
       const seen = new Map();
-      for (const r of prov.all) if (r.creator?.slug && r.intelligenceIndex != null) { const had = seen.get(r.creator.slug); seen.set(r.creator.slug, { id: r.creator.slug, name: r.creator.name ?? r.creator.slug, best: Math.max(had?.best ?? -1, r.intelligenceIndex) }); }
-      labList = [...seen.values()].sort((a, b) => b.best - a.best).map(({ id, name }) => ({ id, name }));
+      for (const r of prov.all) if (r.creator?.slug && r.intelligenceIndex != null) { const had = seen.get(r.creator.slug); seen.set(r.creator.slug, { id: r.creator.slug, name: r.creator.name ?? r.creator.slug, logo: had?.logo ?? r.creator.logo, best: Math.max(had?.best ?? -1, r.intelligenceIndex) }); }
+      labList = [...seen.values()].sort((a, b) => b.best - a.best).map(({ id, name, logo }) => ({ id, name, ...(typeof logo === "string" ? { logo } : {}) }));
     }
     const available = byRel && base ? S.EFFORTS.filter((e) => [...base].some((rel) => (byRel.get(rel) ?? []).some((r) => r.intelligenceIndex != null && S.effortOf(r.suffix) === e))) : [];
     const state = { aaplus: "state", path: location.pathname, scope: !!prov, pending: !!synced?.pending, selection: { count: sel.length, repriced: sel.filter((r) => (r[STAMP] ?? FACTOR.get(r) ?? NEUTRAL) !== NEUTRAL).length, efforts: [...new Set(sel.map((r) => S.effortOf(r.suffix)))], top: sel.filter((r) => r.intelligenceIndex != null).sort((a, b) => b.intelligenceIndex - a.intelligenceIndex).slice(0, 80).map((r) => ({ slug: r.slug, rel: String(relOf(r)), name: r.shortName ?? r.name, ii: r.intelligenceIndex, color: r.creator?.color, logo: r.creator?.logo })) }, available, headline: head, labs: labList, noMatch };

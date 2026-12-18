@@ -11,6 +11,8 @@ var __aaPlusShared = (() => {
   const RELEASED = ["all", "3", "6", "12", "24"], WEIGHTS = ["all", "open", "closed"];
   const ADVANCED = { costSource: "aa", timeSource: "aa", released: "all", weights: "all", labsOff: [], planOnly: false, freeTiers: false, reading: null };
   const DEFAULTS = { pricing: "plan", plans: {}, efforts: { mode: "highest", list: [] }, chart: true, radar: true, radarTop: 4, radarPicks: null, theme: "auto", ...ADVANCED };
+  /** Monthly budgets per lab, as on Priors: each picks every lab's highest regular first-party plan up to that fee (Priors sends the picks). */
+  const TIERS = [20, 100, 200];
 
   /** AA names a model's configuration in its `suffix`: "Max, Default Fallback", "Non-reasoning", "Reasoning", none at all. */
   function effortOf(suffix) {
@@ -65,7 +67,8 @@ var __aaPlusShared = (() => {
       };
       for (const slug of m.aa ?? []) slugs[String(slug)] = m.id;
     }
-    const labs = (Array.isArray(data?.labs) ? data.labs : []).map((l) => ({ id: String(l.id), name: String(l.name), plans: (Array.isArray(l.plans) ? l.plans : []).map((p) => ({ plan: String(p.plan), ...(Number.isFinite(p.feeUsd) ? { feeUsd: p.feeUsd } : {}) })) }));
+    const tiersOf = (t) => t && typeof t === "object" ? Object.fromEntries(TIERS.filter((k) => typeof t[k] === "string" && t[k]).map((k) => [k, String(t[k])])) : {};
+    const labs = (Array.isArray(data?.labs) ? data.labs : []).map((l) => ({ id: String(l.id), name: String(l.name), tiers: tiersOf(l.tiers), plans: (Array.isArray(l.plans) ? l.plans : []).map((p) => ({ plan: String(p.plan), ...(Number.isFinite(p.feeUsd) ? { feeUsd: p.feeUsd } : {}) })) }));
     return { date: String(data?.date ?? ""), at, labs, models, slugs };
   }
 
@@ -77,12 +80,40 @@ var __aaPlusShared = (() => {
   /** The chosen source's measurement of `kind` ("cost" or "time"), or null for Artificial Analysis's own. */
   const metricOf = (metrics, id, kind) => id && id !== "aa" ? metrics?.sources?.find((s) => s.id === id)?.[kind] ?? null : null;
 
-  /** The plans worth listing for a lab: those that price at least one of its models, split by whether they price a model on the page. */
-  function planChoices(prices, lab, charted) {
-    const models = Object.values(prices?.models ?? {}).filter((m) => m.lab === lab.id), shown = models.filter((m) => charted?.has(m));
-    const out = lab.plans.map((p) => ({ ...p, sold: models.filter((m) => m.plans?.[p.plan]), here: shown.filter((m) => m.plans?.[p.plan]) })).filter((p) => p.sold.length);
-    return { shown, plans: out, onPage: out.filter((p) => p.here.length), elsewhere: out.filter((p) => !p.here.length) };
+  const median = (xs) => { const s = [...xs].sort((a, b) => a - b), h = s.length >> 1; return s.length ? (s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2) : undefined; };
+  /**
+   * The plan picker's rows, as on Priors: per lab with more than one plan, every plan that prices one of its models with its fee and
+   * its API value per dollar (the median over the lab's models on it), and the plan the lab is on now: the pick, else the plan most of
+   * its models default to, with how many sit on other plans. `charted`: the models on the page, which put their labs first.
+   */
+  function labPlans(prices, settings, charted) {
+    const out = [];
+    for (const lab of prices?.labs ?? []) {
+      const models = Object.values(prices.models).filter((m) => m.lab === lab.id), shown = charted ? models.filter((m) => charted.has(m)) : [];
+      const plans = lab.plans.map((p) => {
+        const on = models.filter((m) => m.plans?.[p.plan]);
+        return { ...p, models: on.length, here: shown.filter((m) => m.plans?.[p.plan]), multiple: median(on.map((m) => 1 / m.plans[p.plan].r)) };
+      }).filter((p) => p.models);
+      if (plans.length < 2) continue;
+      const counts = new Map();
+      // The plan a lab is on is the one most of its models default to: those on the page, when it charts any.
+      for (const m of shown.length ? shown : models) if (plans.some((p) => p.plan === m.plan)) counts.set(m.plan, (counts.get(m.plan) ?? 0) + 1);
+      const defaults = [...counts].sort((a, b) => b[1] - a[1]), pick = settings?.plans?.[lab.id];
+      const current = pick ? { plan: pick, picked: true, others: 0 } : { plan: defaults[0]?.[0], picked: false, others: defaults.slice(1).reduce((a, d) => a + d[1], 0) };
+      out.push({ lab, plans, shown, models, defaults: new Set(defaults.map((d) => d[0])), current, readings: models.filter((m) => m.readings) });
+    }
+    return out.sort((a, b) => b.shown.length - a.shown.length);
   }
+  /** Every lab's plan at a monthly budget, from Priors' picks. */
+  const tierPicks = (prices, tier) => Object.fromEntries((prices?.labs ?? []).filter((l) => l.tiers?.[tier]).map((l) => [l.id, l.tiers[tier]]));
+  /** The budget the plan picks match exactly, if any. */
+  function activeTier(prices, settings) {
+    const now = settings?.plans ?? {}, keys = Object.keys(now);
+    return TIERS.find((t) => { const want = tierPicks(prices, t), k = Object.keys(want); return k.length && k.length === keys.length && k.every((id) => now[id] === want[id]); });
+  }
+  /** API value per dollar, as Priors writes it: 29x, 7.4x. */
+  const times = (m) => m == null ? "" : `${m >= 10 ? Math.round(m) : m.toFixed(1)}x`;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   /** How many of the filters and data choices under Advanced differ from the defaults. */
   const advancedCount = (s) => (s.costSource !== "aa") + (s.timeSource !== "aa") + (s.released !== "all") + (s.weights !== "all") + (s.labsOff.length > 0) + !!s.planOnly + !!s.freeTiers + !!s.reading;
@@ -142,5 +173,5 @@ var __aaPlusShared = (() => {
     return list.length ? { mode: "pick", list: EFFORTS.filter((e) => list.includes(e)) } : { mode: "highest", list: [] };
   }
 
-  return { EFFORTS, RANK, EFFORT_LABEL, DEFAULTS, ADVANCED, THEMES, RADAR_SIZES, RELEASED, WEIGHTS, effortOf, choose, share, adoptPrices, adoptStrengths, adoptMetrics, metricOf, planChoices, advancedCount, filterKey, filtering, passes, spoke, score, blurb, isDark, settingsOf, toggleEffort };
+  return { TIERS, labPlans, tierPicks, activeTier, times, esc, EFFORTS, RANK, EFFORT_LABEL, DEFAULTS, ADVANCED, THEMES, RADAR_SIZES, RELEASED, WEIGHTS, effortOf, choose, share, adoptPrices, adoptStrengths, adoptMetrics, metricOf, advancedCount, filterKey, filtering, passes, spoke, score, blurb, isDark, settingsOf, toggleEffort };
 })();
