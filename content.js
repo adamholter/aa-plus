@@ -200,6 +200,7 @@ html[data-aaplus-theme="dark"] .aap-brand svg{filter:invert(1) hue-rotate(180deg
 .aap-fill{display:flex!important}.aap-fill button{flex:1 1 auto}
 .aap-pop .aap-pnote{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:6px 0 0;font-size:11.5px;line-height:1.4;color:rgb(115,115,115);opacity:1}
 .aap-pop .aap-pnote .aap-link{flex:none;color:#000}
+.aap-lab-plans .aap-pnote{margin:6px 6px 2px}.aap-pop .aap-pnote a{color:#000;text-decoration:underline}
 .aap-pop .aap-warn{color:rgb(161,75,0)}
 .aap-foot-note{margin-top:10px!important}
 .aap-rows{display:flex;flex-direction:column;margin:8px -6px 0}
@@ -309,14 +310,14 @@ html[data-aaplus-theme="dark"] .aap-brand svg{filter:invert(1) hue-rotate(180deg
     const here = list.filter((x) => x.shown.length), shown = moreLabs || !here.length ? list : here;
     const row = (x) => {
       const mine = x.plans.find((p) => p.plan === x.current.plan), open = openLab === x.lab.id, id = esc(x.lab.id);
-      const head = `<button type="button" class="aap-lab-row" data-aaplus-open-lab="${id}" aria-expanded="${open}" title="${esc(x.lab.name)}">${CHEV}${logoHTML(logo.get(x.lab.id), x.lab.name)}<span class="aap-cur${x.current.picked ? " is-picked" : ""}">${logo.has(x.lab.id) ? "" : `<b>${esc(x.lab.name)}</b> · `}${esc(x.current.plan ?? "No plan")}${x.current.others ? `<small> · ${x.current.others} on other plans</small>` : ""}</span>${lineHTML(mine?.multiple, high)}<span class="aap-num">${S.times(mine?.multiple)}</span></button>`;
+      const head = `<button type="button" class="aap-lab-row" data-aaplus-open-lab="${id}" aria-expanded="${open}" title="${esc(x.lab.name)}">${CHEV}${logoHTML(logo.get(x.lab.id), x.lab.name)}<span class="aap-cur${x.current.picked ? " is-picked" : ""}">${logo.has(x.lab.id) ? "" : `<b>${esc(x.lab.name)}</b> · `}${esc(x.current.plan ?? "No plan")}${mine?.usedIn ? `<small> · ${esc(mine.usedIn)}</small>` : ""}${x.current.others ? `<small> · ${x.current.others} on other plans</small>` : ""}</span>${lineHTML(mine?.multiple, high)}<span class="aap-num">${S.times(mine?.multiple)}</span></button>`;
       if (!open) return `<div class="aap-lab">${head}</div>`;
       const plans = [...x.plans].sort((a, b) => (b.multiple ?? -1) - (a.multiple ?? -1) || (a.feeUsd ?? 0) - (b.feeUsd ?? 0));
       const items = plans.map((p) => { const on = p.plan === x.current.plan; return `<button type="button" role="radio" aria-checked="${on}" class="aap-plan${on ? " is-on" : ""}"${off ? " disabled" : ""} data-aaplus-plan-lab="${id}" data-aaplus-plan="${esc(p.plan)}" title="${esc(p.plan)}${x.shown.length ? `: prices ${p.here.length} of the ${x.shown.length} ${esc(x.lab.name)} models on this page` : ""}"><span class="aap-pname"><span>${esc(p.plan)}</span>${x.defaults.has(p.plan) ? "<small>default</small>" : ""}</span><span class="aap-fee">${feeText(p.feeUsd)}</span>${lineHTML(p.multiple, high)}<span class="aap-num">${S.times(p.multiple)}</span></button>`; }).join("");
       const left = x.current.picked ? x.shown.filter((m) => !m.plans?.[x.current.plan]).map((m) => m.name) : [];
       const note = left.length ? `<p class="aap-pnote"><span>${esc(listNames(left))} ${left.length === 1 ? "is" : "are"} not on this plan and ${left.length === 1 ? "keeps its" : "keep their"} default.</span></p>` : "";
       const back = x.current.picked && !off ? `<button type="button" class="aap-link aap-back" data-aaplus-plan-lab="${id}" data-aaplus-plan="">Back to the default</button>` : "";
-      return `<div class="aap-lab" data-open${justOpened === x.lab.id ? " data-new" : ""}>${head}<div class="aap-lab-plans" role="radiogroup" aria-label="${esc(x.lab.name)} plan">${items}${note}${back}${readingHTML(x)}</div></div>`;
+      return `<div class="aap-lab" data-open${justOpened === x.lab.id ? " data-new" : ""}>${head}<div class="aap-lab-plans" role="radiogroup" aria-label="${esc(x.lab.name)} plan">${items}${S.planNote(mine, "aap-pnote")}${note}${back}${readingHTML(x)}</div></div>`;
     };
     return `<div class="aap-rows${off ? " is-off" : ""}">${shown.map(row).join("")}</div>${here.length && list.length > here.length ? `<button type="button" class="aap-link aap-more" data-aaplus-more-labs>${moreLabs ? "Only labs on this page" : `${list.length - here.length} more labs`}</button>` : ""}`;
   }

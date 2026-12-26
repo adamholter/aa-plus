@@ -68,7 +68,7 @@ var __aaPlusShared = (() => {
       for (const slug of m.aa ?? []) slugs[String(slug)] = m.id;
     }
     const tiersOf = (t) => t && typeof t === "object" ? Object.fromEntries(TIERS.filter((k) => typeof t[k] === "string" && t[k]).map((k) => [k, String(t[k])])) : {};
-    const labs = (Array.isArray(data?.labs) ? data.labs : []).map((l) => ({ id: String(l.id), name: String(l.name), tiers: tiersOf(l.tiers), plans: (Array.isArray(l.plans) ? l.plans : []).map((p) => ({ plan: String(p.plan), ...(Number.isFinite(p.feeUsd) ? { feeUsd: p.feeUsd } : {}) })) }));
+    const labs = (Array.isArray(data?.labs) ? data.labs : []).map((l) => ({ id: String(l.id), name: String(l.name), tiers: tiersOf(l.tiers), plans: (Array.isArray(l.plans) ? l.plans : []).map((p) => ({ plan: String(p.plan), ...(Number.isFinite(p.feeUsd) ? { feeUsd: p.feeUsd } : {}), ...(p.usedIn ? { usedIn: String(p.usedIn) } : {}), ...(p.note ? { note: String(p.note) } : {}), ...(/^https:\/\//.test(p.source ?? "") ? { source: String(p.source) } : {}) })) }));
     return { date: String(data?.date ?? ""), at, labs, models, slugs };
   }
 
@@ -111,6 +111,8 @@ var __aaPlusShared = (() => {
     const now = settings?.plans ?? {}, keys = Object.keys(now);
     return TIERS.find((t) => { const want = tierPicks(prices, t), k = Object.keys(want); return k.length && k.length === keys.length && k.every((id) => now[id] === want[id]); });
   }
+  /** What Priors says about where a plan's figures apply (a plan spent in one coding tool), with its source. */
+  const planNote = (p, cls) => p?.note ? `<p class="${cls}"><span>${esc(p.note)}${p.source ? ` <a href="${esc(p.source)}" target="_blank" rel="noreferrer">Source</a>` : ""}</span></p>` : "";
   /** API value per dollar, as Priors writes it: 29x, 7.4x. */
   const times = (m) => m == null ? "" : `${m >= 10 ? Math.round(m) : m.toFixed(1)}x`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -173,5 +175,5 @@ var __aaPlusShared = (() => {
     return list.length ? { mode: "pick", list: EFFORTS.filter((e) => list.includes(e)) } : { mode: "highest", list: [] };
   }
 
-  return { TIERS, labPlans, tierPicks, activeTier, times, esc, EFFORTS, RANK, EFFORT_LABEL, DEFAULTS, ADVANCED, THEMES, RADAR_SIZES, RELEASED, WEIGHTS, effortOf, choose, share, adoptPrices, adoptStrengths, adoptMetrics, metricOf, advancedCount, filterKey, filtering, passes, spoke, score, blurb, isDark, settingsOf, toggleEffort };
+  return { TIERS, planNote, labPlans, tierPicks, activeTier, times, esc, EFFORTS, RANK, EFFORT_LABEL, DEFAULTS, ADVANCED, THEMES, RADAR_SIZES, RELEASED, WEIGHTS, effortOf, choose, share, adoptPrices, adoptStrengths, adoptMetrics, metricOf, advancedCount, filterKey, filtering, passes, spoke, score, blurb, isDark, settingsOf, toggleEffort };
 })();

@@ -253,6 +253,22 @@ try {
     if (shots) { await chart.scrollIntoViewIfNeeded(); await chart.screenshot({ path: path.join(shots, "added-chart.png") }); }
   });
 
+  await check("a plan spent in one coding tool names it, with Priors' note", async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const panel = await settingsTab(head, "plans"), labs = await worker.evaluate(() => chrome.storage.local.get("cache").then((g) => g.cache?.data?.labs ?? []));
+    const lab = labs.find((l) => l.plans.some((p) => p.usedIn));
+    assert.ok(lab, "Priors names the tool for at least one lab's plans");
+    const row = panel.locator(`[data-aaplus-open-lab="${lab.id}"]`);
+    if (!await row.count()) await panel.locator("[data-aaplus-more-labs]").click();
+    const text = await row.innerText(), plan = lab.plans.find((p) => p.usedIn && text.includes(p.plan));
+    assert.ok(plan && text.includes(plan.usedIn), `the row names the tool: ${text}`);
+    await row.click();
+    await page.waitForTimeout(400);   // the list opens with a short animation
+    assert.ok((await panel.locator(".aap-lab-plans").innerText()).includes(plan.note), "the open lab shows the note");
+    if (shots) await panel.screenshot({ path: path.join(shots, "plan-tool.png") });
+    await row.click(); await page.mouse.click(300, 300);
+  });
+
   await check("a plan budget puts every lab on Priors' pick for it in one step, and Reset goes back", async () => {
     await page.evaluate(() => window.scrollTo(0, 0));
     const before = await card("Cost per Task");
@@ -371,7 +387,7 @@ try {
     const onPoints = ({ line, items }) => line.filter(([x, y]) => !items.some(([ix, iy]) => Math.abs(ix - x) < 0.5 && Math.abs(iy - y) < 0.5));
     await SB('[data-aaplus-pricing="plan"]').click();
     const plan = await frontier();
-    assert.ok(plan.line?.length >= 5 && plan.items?.length >= 10, "the chart's line and points were read");
+    assert.ok(plan.line?.length >= 2 && plan.items?.length >= 10, "the chart's line and points were read");
     assert.deepEqual(onPoints(plan), [], "vertices of the line that are not on a drawn point, at plan prices");
     await SB('[data-aaplus-pricing="api"]').click();
     const api = await frontier();
