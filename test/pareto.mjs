@@ -94,6 +94,37 @@ try {
   assert.equal(await page.locator('#B .aap-pareto-toggle input').isChecked(), false, 'independent chart retains its own state');
   console.log('ok   A newly mounted chart cannot inherit another chart’s state by title');
 
+  // Names: a point on the line that AA leaves unlabelled gets its name, in full colour; AA's own labels are left alone.
+  const namesPage = await browser.newPage();
+  await namesPage.setContent(`<main>${chart('A')}</main>`);
+  await namesPage.evaluate(hydrateFixtures);
+  await namesPage.evaluate(() => {
+    const at = (id, x, y) => `<g class="recharts-scatter-symbol"><circle data-chart-item-id="${id}" cx="${x}" cy="${y}" r="6" opacity="0.25"/></g>`;
+    document.querySelector('#A .hit').insertAdjacentHTML('beforebegin', at('faded', 200, 200) + at('effort', 260, 150) + at('off', 300, 250));
+    const svg = document.querySelector('#A .recharts-surface'); svg.innerHTML = svg.innerHTML;   // re-parse in the SVG namespace
+  });
+  await namesPage.evaluate(hydrateFixtures);
+  await namesPage.evaluate(() => {
+    document.querySelector('#A .hit').__reactFiber$fixture.memoizedProps.data = [{ id: 'faded', label: 'Other', tooltipLabel: 'Other (max)' }, { id: 'effort', label: 'start (low)' }, { id: 'off', label: 'Off the line' }];
+    document.querySelector('#A path[stroke-dasharray]').setAttribute('d', 'M 10 100 L 200 200 L 260 150');
+  });
+  await namesPage.addScriptTag({ path: path.join(extension, 'pareto.js') });
+  await namesPage.locator('#A .aap-pareto-toggle').waitFor();
+  const shown = () => namesPage.evaluate(() => [...document.querySelectorAll('.aap-pareto-names > g')].map(g => [g.querySelector('text').textContent, g.getAttribute('opacity')]));
+  const faded = () => namesPage.evaluate(() => document.querySelector('[data-chart-item-id="faded"]').style.opacity);
+  assert.deepEqual(await shown(), [['Other (max)', '1'], ['low', '1']], 'name only unlabelled points on the line; just the effort where AA already wrote the model');
+  assert.equal(await faded(), '1', 'draw them in full colour');
+  assert.equal(await namesPage.evaluate(() => getComputedStyle(document.querySelector('.aap-pareto-names')).pointerEvents), 'none', 'never take the hover from AA');
+  await namesPage.evaluate(() => document.querySelectorAll('#A [data-label]').forEach(g => g.setAttribute('opacity', '0.25')));
+  await namesPage.waitForTimeout(70);
+  assert.deepEqual((await shown()).map(n => n[1]), ['0.25', '0.25'], 'fade with AA while a point is hovered');
+  assert.equal(await faded(), '', 'leave the points to AA while a point is hovered');
+  await namesPage.evaluate(() => { document.querySelectorAll('#A [data-label]').forEach(g => g.setAttribute('opacity', '1')); document.querySelector('#A path[stroke-dasharray]').setAttribute('d', 'M 10 100 Q 1 1 2 2'); });
+  await namesPage.waitForTimeout(70);
+  assert.deepEqual([await shown(), await faded()], [[], ''], 'unknown geometry removes the names');
+  await namesPage.close();
+  console.log('ok   Names on the line: unlabelled points only, full colour, fading with a hover');
+
   const lazyPage = await browser.newPage();
   await lazyPage.setContent(`<main><section id="A"><h3>Chart A</h3><div><span>Pareto line</span></div></section>${chart('B')}</main>`);
   await lazyPage.evaluate(hydrateFixtures);

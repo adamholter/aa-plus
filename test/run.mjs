@@ -399,7 +399,7 @@ try {
     await shot("scatter-plan");
   });
 
-  await check("Pareto isolation is chart-local, reversible, and follows repricing", async () => {
+  await check("every model on the Pareto line has its name, and isolation is chart-local, reversible, and follows repricing", async () => {
     const heading = page.locator("[data-aaplus-scope] h3", { hasText: "Intelligence Index vs. Cost per Task" }).first();
     await heading.scrollIntoViewIfNeeded();
     await page.waitForTimeout(1500);
@@ -407,6 +407,14 @@ try {
     const toggle = box.getByRole("switch", { name: "Isolate Pareto Line" });
     const countBefore = await models();
     assert.equal(await toggle.isChecked(), false, "starts off");
+    // Points on the line that AA leaves faded and unnamed are drawn in full and named.
+    const line = await box.evaluate((b) => {
+      const svg = b.querySelector(".recharts-surface"), path = [...svg.querySelectorAll("path[stroke-dasharray]")].find((p) => p.getAttribute("stroke-dasharray") === "0.1 6" && p.closest("g[clip-path]")), clip = Number(svg.querySelector("clipPath rect")?.getAttribute("x"));
+      const at = [...path.getAttribute("d").matchAll(/[ML]\s*(-?[\d.]+)[ ,]\s*(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      const faded = [...svg.querySelectorAll("circle[data-chart-item-id]")].filter((c) => { const x = Number(c.getAttribute("cx")), y = Number(c.getAttribute("cy")); return Number(c.getAttribute("opacity")) < 1 && x >= clip && at.some(([a, b]) => Math.abs(a - x) < 0.01 && Math.abs(b - y) < 0.01); });
+      return { faded: faded.length, lit: faded.filter((c) => c.style.opacity === "1").length, names: [...svg.querySelectorAll(".aap-pareto-names text")].map((t) => t.textContent) };
+    });
+    assert.ok(line.faded > 0 && line.lit === line.faded && line.names.length >= line.faded && line.names.every((n) => n.length > 2), `every faded point on the line is named: ${JSON.stringify(line)}`);
     await toggle.check();
     await page.waitForTimeout(500);
     const details = await toggle.evaluate(e => {
